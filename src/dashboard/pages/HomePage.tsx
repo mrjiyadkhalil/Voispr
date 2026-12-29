@@ -4,14 +4,15 @@ import {
   Check,
   Copy,
   Flame,
-  Gauge,
   KeyRound,
   Mic,
   Play,
+  RefreshCw,
   Square,
-  Timer,
-  Type,
+  Trash2,
+  Zap,
 } from 'lucide-react';
+import { api, formatError } from '../../lib/tauri';
 import type {
   AppSettings,
   DailyStat,
@@ -28,18 +29,11 @@ interface HomePageProps {
   dictState: DictationStatePayload;
   transcripts: TranscriptRecord[];
   dailyStats: DailyStat[];
-  dictionaryCount: number;
-  snippetCount: number;
   onPatchSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onToggleDictation: () => Promise<void>;
+  onRefreshTranscripts: () => Promise<void>;
   onNavigate: (tab: DashboardTab) => void;
-}
-
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+  onError: (msg: string) => void;
 }
 
 function computeStreak(stats: DailyStat[]): number {
@@ -52,7 +46,6 @@ function computeStreak(stats: DailyStat[]): number {
       streak++;
       cursor.setDate(cursor.getDate() - 1);
     } else if (i === 0) {
-      // Allow streak from yesterday if user hasn't dictated yet today
       cursor.setDate(cursor.getDate() - 1);
     } else {
       break;
@@ -61,15 +54,15 @@ function computeStreak(stats: DailyStat[]): number {
   return streak;
 }
 
-function formatTimeSaved(totalWords: number, totalSpeakingMs: number): string {
-  if (totalWords === 0) return '0m';
-  // Compare against 45 WPM manual typing baseline
-  const typingMin = totalWords / 45;
-  const speakingMin = totalSpeakingMs / 60_000;
-  const savedMin = Math.max(0, Math.round(typingMin - speakingMin));
-  const hrs = Math.floor(savedMin / 60);
-  const mins = savedMin % 60;
-  return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+function groupLabel(ts: number): string {
+  const date = new Date(ts);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 export function HomePage({
@@ -78,337 +71,336 @@ export function HomePage({
   dictState,
   transcripts,
   dailyStats,
-  dictionaryCount,
-  snippetCount,
   onPatchSettings,
   onToggleDictation,
+  onRefreshTranscripts,
   onNavigate,
+  onError,
 }: HomePageProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const hasAnyKey = keyStatuses.some((k) => k.configured);
   const isListening = dictState.phase === 'listening';
 
-  const todayIso = new Date().toISOString().slice(0, 10);
   const last7 = dailyStats.slice(0, 7);
+  const totalWords = dailyStats.reduce((sum, d) => sum + d.wordCount, 0);
   const weekWords = last7.reduce((sum, d) => sum + d.wordCount, 0);
-  const todayWords = dailyStats.find((d) => d.dateIso === todayIso)?.wordCount ?? 0;
-  const totalSpeakingMs = last7.reduce((sum, d) => sum + d.speakingMs, 0);
+  const weekSpeakingMs = last7.reduce((sum, d) => sum + d.speakingMs, 0);
   const avgWpm =
-    totalSpeakingMs > 1000 ? Math.round((weekWords / totalSpeakingMs) * 60_000) : 0;
+    weekSpeakingMs > 1000 ? Math.round((weekWords / weekSpeakingMs) * 60_000) : 0;
   const streak = computeStreak(dailyStats);
 
-  const completed = transcripts.filter((t) => t.status === 'completed' && t.latencyMs > 0);
-  const avgLatencySec =
-    completed.length > 0
-      ? (
-          completed.reduce((sum, t) => sum + t.latencyMs, 0) /
-          completed.length /
-          1000
-        ).toFixed(2)
-      : '—';
-
-  const pipelineSummary =
-    settings.pipelineMode === 'gemini_direct_audio'
-      ? `1-Step Direct Audio · Gemini ${settings.geminiAudioModel}`
-      : `STT: ${settings.sttProvider} (${settings.sttModel}) → LLM: ${settings.llmProvider === 'none' ? 'Raw STT' : `${settings.llmProvider} (${settings.llmModel})`}`;
+  // Group recent 12 transcripts by Today / Yesterday / Date (Wispr Flow Hub timeline)
+  const grouped: { label: string; items: TranscriptRecord[] }[] = [];
+  for (const rec of transcripts.slice(0, 12)) {
+    const label = groupLabel(rec.createdAt);
+    const last = grouped[grouped.length - 1];
+    if (last && last.label === label) {
+      last.items.push(rec);
+    } else {
+      grouped.push({ label, items: [rec] });
+    }
+  }
 
   async function handleCopy(id: string, text: string) {
     await navigator.clipboard.writeText(text);
     setCopiedId(id);
-    window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+    window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1400);
+  }
+
+  async function handleRetry(id: string) {
+    setRetryingId(id);
+    try {
+      await api.retryTranscript(id);
+      await onRefreshTranscripts();
+    } catch (err) {
+      onError(formatError(err));
+    } finally {
+      setRetryingId(null);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    try {
+      await api.deleteTranscript(id);
+      await onRefreshTranscripts();
+    } catch (err) {
+      onError(formatError(err));
+    }
   }
 
   return (
-    <div className="space-y-6">
-      {/* Greeting Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1
-            className="text-3xl tracking-tight"
-            style={{ fontFamily: "Georgia, 'Instrument Serif', serif" }}
-          >
-            {getGreeting()}
-          </h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-            Hold{' '}
-            <kbd
-              className="font-mono text-xs px-1.5 py-0.5 rounded border"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              {settings.enableModifierPttHook ? 'Ctrl+Win' : settings.pttShortcut}
-            </kbd>{' '}
-            anywhere to dictate, or press{' '}
-            <kbd
-              className="font-mono text-xs px-1.5 py-0.5 rounded border"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              {settings.handsFreeShortcut}
-            </kbd>{' '}
-            for hands-free.
-          </p>
-        </div>
+    <div className="space-y-7">
+      {/* Wispr Flow Header: Editorial Serif Welcome + Inline Pill Stats Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <h1 className="font-editorial text-[34px] leading-none font-normal">
+          Welcome back
+        </h1>
 
-        <div className="flex items-center gap-2.5">
-          <select
-            value={settings.languageMode}
-            onChange={(e) =>
-              void onPatchSettings({ languageMode: e.target.value as LanguageMode })
-            }
-            className="text-xs font-medium px-3 py-2 rounded-xl border outline-none cursor-pointer"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <option value="BANGLISH_BN_EN">Mode: BN + EN (Banglish)</option>
-            <option value="ENGLISH_ONLY">Mode: English Only</option>
-            <option value="PURE_BANGLA">Mode: Pure Bangla</option>
-            <option value="AUTO">Mode: Auto-Detect</option>
-          </select>
-
-          <button
-            type="button"
-            onClick={() => void onToggleDictation()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium text-white cursor-pointer transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: isListening
-                ? 'var(--status-listening)'
-                : 'var(--accent-primary)',
-            }}
-          >
-            {isListening ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            {isListening ? 'Stop' : 'Dictate'}
-          </button>
+        <div
+          className="inline-flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-full border text-[12px] font-medium"
+          style={{
+            backgroundColor: 'var(--bg-surface-subtle)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Flame className="w-3.5 h-3.5 text-amber-500" />
+            <strong style={{ color: 'var(--text-primary)' }}>{streak}</strong>{' '}
+            {streak === 1 ? 'day' : 'days'}
+          </span>
+          <span style={{ color: 'var(--border-strong)' }}>·</span>
+          <span>
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {totalWords.toLocaleString()}
+            </strong>{' '}
+            words
+          </span>
+          <span style={{ color: 'var(--border-strong)' }}>·</span>
+          <span className="inline-flex items-center gap-1">
+            <Zap className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {avgWpm > 0 ? avgWpm : '—'}
+            </strong>{' '}
+            WPM
+          </span>
         </div>
       </div>
 
-      {/* First-Run Onboarding Checklist */}
-      {!hasAnyKey && (
-        <div
-          className="rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-          style={{
-            backgroundColor: 'var(--accent-soft)',
-            borderColor: 'var(--accent-primary)',
-          }}
-        >
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--accent-primary)' }}>
-              <KeyRound className="w-4 h-4" />
-              Welcome to Voispr — Connect a BYOK API Key to Start
+      {/* Wispr Flow Signature Warm Cream Hero Card */}
+      <section
+        className="rounded-2xl border p-6 space-y-4"
+        style={{
+          backgroundColor: 'var(--bg-cream-hero)',
+          borderColor: 'var(--border-cream-hero)',
+        }}
+      >
+        {!hasAnyKey ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-[15px] font-semibold">
+                <KeyRound className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+                Connect a BYOK API key to start dictating
+              </div>
+              <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                Add your Groq, Google Gemini, or Soniox key securely in your OS Keychain.
+              </p>
             </div>
-            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Add your Groq, Google Gemini, or Soniox key in OS Keychain. Zero subscriptions, zero telemetry.
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium cursor-pointer shrink-0 transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--btn-ink-bg)',
+                color: 'var(--btn-ink-fg)',
+              }}
+            >
+              Setup API Key <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <h2 className="font-editorial text-[24px] leading-snug">
+                Hold{' '}
+                <span className="kbd-cap align-middle mx-0.5">
+                  {settings.enableModifierPttHook ? 'Ctrl + Win' : settings.pttShortcut}
+                </span>{' '}
+                to dictate in any app
+              </h2>
+              <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                Speak naturally in বাংলা + English. Press{' '}
+                <span className="kbd-cap mx-0.5">{settings.handsFreeShortcut}</span> for hands-free mode.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                value={settings.languageMode}
+                onChange={(e) =>
+                  void onPatchSettings({ languageMode: e.target.value as LanguageMode })
+                }
+                className="text-[12px] font-medium px-3 py-2 rounded-full border outline-none cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              >
+                <option value="BANGLISH_BN_EN">BN + EN</option>
+                <option value="ENGLISH_ONLY">English</option>
+                <option value="PURE_BANGLA">বাংলা</option>
+                <option value="AUTO">Auto</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => void onToggleDictation()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium cursor-pointer transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: isListening
+                    ? 'var(--status-listening)'
+                    : 'var(--btn-ink-bg)',
+                  color: isListening ? '#FFFFFF' : 'var(--btn-ink-fg)',
+                }}
+              >
+                {isListening ? (
+                  <>
+                    <Square className="w-3.5 h-3.5 fill-current" /> Stop
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-3.5 h-3.5" /> Try Hands-Free
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Wispr Flow Chronological "Today / Yesterday" Transcript Timeline */}
+      <section className="space-y-5">
+        {grouped.length === 0 ? (
+          <div
+            className="rounded-2xl border border-dashed py-14 px-6 text-center space-y-2"
+            style={{ borderColor: 'var(--border-strong)' }}
+          >
+            <div
+              className="w-10 h-10 rounded-full mx-auto flex items-center justify-center"
+              style={{ backgroundColor: 'var(--bg-sidebar)' }}
+            >
+              <Play className="w-4 h-4" style={{ color: 'var(--text-secondary)' }} />
+            </div>
+            <p className="text-sm font-medium">No dictations yet</p>
+            <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--text-muted)' }}>
+              Place your cursor in Slack, VS Code, Gmail, or anywhere else and hold your hotkey to speak.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('settings')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium text-white shrink-0 cursor-pointer"
-            style={{ backgroundColor: 'var(--accent-primary)' }}
-          >
-            Setup API Key <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* 4 Editorial Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div
-          className="rounded-2xl border p-4 space-y-1.5"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Words (7d)
-            <Type className="w-3.5 h-3.5" />
-          </div>
-          <div className="text-2xl font-semibold tracking-tight">
-            {weekWords.toLocaleString()}
-          </div>
-          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            +{todayWords.toLocaleString()} today
-          </div>
-        </div>
-
-        <div
-          className="rounded-2xl border p-4 space-y-1.5"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Avg Speed
-            <Gauge className="w-3.5 h-3.5" />
-          </div>
-          <div className="text-2xl font-semibold tracking-tight">
-            {avgWpm > 0 ? `${avgWpm} WPM` : '—'}
-          </div>
-          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            {avgWpm > 0 ? `${(avgWpm / 45).toFixed(1)}× typing avg` : 'vs 45 WPM baseline'}
-          </div>
-        </div>
-
-        <div
-          className="rounded-2xl border p-4 space-y-1.5"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Time Saved
-            <Timer className="w-3.5 h-3.5" />
-          </div>
-          <div className="text-2xl font-semibold tracking-tight">
-            {formatTimeSaved(weekWords, totalSpeakingMs)}
-          </div>
-          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            Last 7 days
-          </div>
-        </div>
-
-        <div
-          className="rounded-2xl border p-4 space-y-1.5"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Streak
-            <Flame className="w-3.5 h-3.5" />
-          </div>
-          <div className="text-2xl font-semibold tracking-tight">
-            {streak} {streak === 1 ? 'day' : 'days'}
-          </div>
-          <div className="flex items-center gap-1 pt-0.5">
-            {Array.from({ length: 7 }).map((_, idx) => {
-              const d = new Date();
-              d.setDate(d.getDate() - (6 - idx));
-              const iso = d.toISOString().slice(0, 10);
-              const active = dailyStats.some((s) => s.dateIso === iso && s.wordCount > 0);
-              return (
-                <span
-                  key={iso}
-                  title={iso}
-                  className="w-2.5 h-2.5 rounded-full"
-                  style={{
-                    backgroundColor: active
-                      ? 'var(--accent-primary)'
-                      : 'var(--border-subtle)',
-                  }}
-                />
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Pipeline Status Strip */}
-      <div
-        className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-      >
-        <div className="space-y-0.5">
-          <div className="text-sm font-medium flex items-center gap-2">
-            <Mic className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-            Active Dictation Pipeline
-          </div>
-          <div className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
-            {pipelineSummary}
-          </div>
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            Avg latency: {avgLatencySec}s · {dictionaryCount} dictionary terms · {snippetCount} snippets
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('settings')}
-          className="text-xs font-medium px-3 py-1.5 rounded-lg border cursor-pointer shrink-0"
-          style={{ borderColor: 'var(--border-strong)' }}
-        >
-          Configure
-        </button>
-      </div>
-
-      {/* Recent Activity */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Recent Activity
-          </h2>
-          <button
-            type="button"
-            onClick={() => onNavigate('history')}
-            className="text-xs font-medium inline-flex items-center gap-1 cursor-pointer hover:underline"
-            style={{ color: 'var(--accent-primary)' }}
-          >
-            View all <ArrowRight className="w-3 h-3" />
-          </button>
-        </div>
-
-        <div
-          className="rounded-2xl border divide-y overflow-hidden"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          {transcripts.length === 0 ? (
-            <div className="p-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              Your recent dictations will appear here as soon as you speak.
-            </div>
-          ) : (
-            transcripts.slice(0, 5).map((item) => (
-              <div
-                key={item.id}
-                className="p-4 space-y-1.5"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
-                    <span>{new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    <span>·</span>
-                    <span>{item.targetApp ?? 'Desktop'}</span>
-                    <span>·</span>
-                    <span>{item.languageMode === 'BANGLISH_BN_EN' ? 'BN+EN' : item.languageMode}</span>
-                    {item.latencyMs > 0 && (
-                      <>
-                        <span>·</span>
-                        <span>{(item.latencyMs / 1000).toFixed(1)}s</span>
-                      </>
-                    )}
-                  </div>
-                  {item.cleanedText && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCopy(item.id, item.cleanedText!)}
-                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border cursor-pointer"
-                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                    >
-                      {copiedId === item.id ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-500" /> Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" /> Copy
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-
-                {item.cleanedText ? (
-                  <p className="text-sm banglish-text">{item.cleanedText}</p>
-                ) : (
-                  <p className="text-xs" style={{ color: 'var(--status-error)' }}>
-                    {item.errorMessage ?? 'Failed transcription'}
-                  </p>
+        ) : (
+          grouped.map((group) => (
+            <div key={group.label} className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <h3
+                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {group.label}
+                </h3>
+                {group.label === grouped[0].label && transcripts.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('history')}
+                    className="text-[12px] font-medium cursor-pointer hover:underline"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    See all history →
+                  </button>
                 )}
               </div>
-            ))
-          )}
-        </div>
-      </div>
+
+              <div
+                className="rounded-2xl border divide-y overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                {group.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="group px-4 py-3.5 flex items-start gap-4 transition-colors hover:bg-[var(--bg-surface-hover)]"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    {/* Left timestamp column (Wispr Flow signature) */}
+                    <div
+                      className="w-[62px] shrink-0 pt-0.5 text-[11.5px] font-mono-code tabular-nums"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {new Date(item.createdAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </div>
+
+                    {/* Center Banglish transcript text */}
+                    <div className="flex-1 min-w-0 space-y-1">
+                      {item.cleanedText ? (
+                        <p className="text-[14px] banglish-text whitespace-pre-wrap break-words">
+                          {item.cleanedText}
+                        </p>
+                      ) : (
+                        <p className="text-[13px]" style={{ color: 'var(--status-error)' }}>
+                          {item.errorMessage ?? 'Audio saved offline — click retry'}
+                        </p>
+                      )}
+                      <div
+                        className="flex items-center gap-2 text-[11px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <span>{item.targetApp ?? 'Desktop'}</span>
+                        <span>·</span>
+                        <span>
+                          {item.languageMode === 'BANGLISH_BN_EN' ? 'BN+EN' : item.languageMode}
+                        </span>
+                        {item.latencyMs > 0 && (
+                          <>
+                            <span>·</span>
+                            <span>{(item.latencyMs / 1000).toFixed(1)}s</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Right Hover-Revealed Minimalist Actions */}
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                      {item.cleanedText && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCopy(item.id, item.cleanedText!)}
+                          title="Copy transcript"
+                          className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {copiedId === item.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                      {item.audioPath && (
+                        <button
+                          type="button"
+                          disabled={retryingId === item.id}
+                          onClick={() => void handleRetry(item.id)}
+                          title="Retry transcription"
+                          className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${retryingId === item.id ? 'animate-spin' : ''}`}
+                          />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(item.id)}
+                        title="Delete"
+                        className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </section>
     </div>
   );
 }

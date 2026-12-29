@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Plus, Trash2 } from 'lucide-react';
 import { api, formatError } from '../../lib/tauri';
 import type { AppSettings, StyleMode, StyleRule } from '../../lib/types';
+import { ToggleSwitch } from '../components/ToggleSwitch';
 
 interface StylePageProps {
   settings: AppSettings;
@@ -11,26 +12,35 @@ interface StylePageProps {
   onError: (msg: string) => void;
 }
 
-const STYLE_CARDS: { id: StyleMode; title: string; desc: string }[] = [
+const STYLE_CARDS: {
+  id: StyleMode;
+  title: string;
+  subtitle: string;
+  sample: string;
+}[] = [
   {
     id: 'CLEAN_AUTO',
-    title: 'Clean Auto',
-    desc: 'Natural prose, clean punctuation, and smart bullet lists.',
+    title: 'Clean & Natural',
+    subtitle: 'Balanced grammar & punctuation',
+    sample: '“আজকে standup call-এর পর API update-টা push করে দিচ্ছি।”',
   },
   {
     id: 'FORMAL',
     title: 'Formal',
-    desc: 'Full grammar and polished phrasing for emails and docs.',
+    subtitle: 'Polished tone for email & docs',
+    sample: '“Good afternoon, I have pushed the release build for your review.”',
   },
   {
     id: 'CASUAL',
-    title: 'Casual Chat',
-    desc: 'Concise, relaxed tone for Slack, Discord, and WhatsApp.',
+    title: 'Casual',
+    subtitle: 'Short & relaxed for chat apps',
+    sample: '“hey just pushed the fix, lmk if it looks good”',
   },
   {
     id: 'TECHNICAL',
     title: 'Technical',
-    desc: 'Preserves English code identifiers, flags, and API terms strictly.',
+    subtitle: 'Strict code & CLI preservation',
+    sample: '“Run `cargo clippy --all-targets` before tagging `v0.1.0`.”',
   },
 ];
 
@@ -68,200 +78,212 @@ export function StylePage({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Style & Modes</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-          Control tone, formatting intelligence, and per-app rules across your desktop.
+        <h1 className="font-editorial text-[32px] leading-tight font-normal">Style</h1>
+        <p className="text-[13.5px] mt-1" style={{ color: 'var(--text-secondary)' }}>
+          Choose how Voispr shapes punctuation, capitalization, and tone across your apps.
         </p>
       </div>
 
-      {/* Default Style Cards */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-          Default Dictation Style
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {STYLE_CARDS.map((card) => {
-            const active = settings.styleMode === card.id;
-            return (
-              <button
-                key={card.id}
-                type="button"
-                onClick={() => void onPatchSettings({ styleMode: card.id })}
-                className="text-left rounded-2xl border p-4 space-y-1.5 cursor-pointer transition-colors"
+      {/* Wispr Flow Visual Style Preview Cards */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        {STYLE_CARDS.map((card) => {
+          const active = settings.styleMode === card.id;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => void onPatchSettings({ styleMode: card.id })}
+              className="text-left rounded-2xl border p-5 space-y-3 cursor-pointer transition-all"
+              style={{
+                backgroundColor: active ? 'var(--bg-cream-hero)' : 'var(--bg-surface)',
+                borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[14.5px] font-semibold">{card.title}</div>
+                  <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    {card.subtitle}
+                  </div>
+                </div>
+                {active && (
+                  <span
+                    className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: 'var(--accent-primary)', color: '#FFFFFF' }}
+                  >
+                    <Check className="w-3 h-3" />
+                  </span>
+                )}
+              </div>
+
+              <div
+                className="text-[12.5px] p-3 rounded-xl banglish-text"
                 style={{
-                  backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                  borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-sidebar)',
+                  color: 'var(--text-secondary)',
                 }}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold">{card.title}</span>
-                  {active && (
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: 'var(--accent-primary)' }}
-                    />
-                  )}
-                </div>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {card.desc}
-                </p>
-              </button>
-            );
-          })}
-        </div>
+                {card.sample}
+              </div>
+            </button>
+          );
+        })}
       </section>
 
-      {/* Formatting Intelligence */}
+      {/* Formatting Intelligence Toggles */}
       <section
-        className="rounded-2xl border p-5 space-y-3.5"
+        className="rounded-2xl border divide-y overflow-hidden"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
       >
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Sparkles className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-          Formatting Intelligence
+        <div
+          className="px-5 py-4 flex items-center justify-between gap-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div>
+            <div className="text-[13.5px] font-medium">Remove filler words</div>
+            <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              Automatically strips “um”, “uh”, and hesitant Bangla fillers (“ইয়ে”, “মানে”, “আসলে”).
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={settings.removeFillers}
+            onChange={(v) => void onPatchSettings({ removeFillers: v })}
+            ariaLabel="Remove filler words"
+          />
         </div>
 
-        <label className="flex items-start gap-3 text-sm cursor-pointer">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={settings.removeFillers}
-            onChange={(e) => void onPatchSettings({ removeFillers: e.target.checked })}
-          />
+        <div
+          className="px-5 py-4 flex items-center justify-between gap-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div>
-            <div className="font-medium">Remove filler words</div>
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Strips “um”, “uh”, “like” and hesitant Bangla fillers (“ইয়ে”, “মানে”, “আসলে”) when non-semantic.
+            <div className="text-[13.5px] font-medium">Auto self-correction</div>
+            <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              Keeps only your final thought when you change your mind mid-sentence.
             </div>
           </div>
-        </label>
-
-        <label className="flex items-start gap-3 text-sm cursor-pointer">
-          <input
-            type="checkbox"
-            className="mt-1"
+          <ToggleSwitch
             checked={settings.autoSelfCorrection}
-            onChange={(e) => void onPatchSettings({ autoSelfCorrection: e.target.checked })}
+            onChange={(v) => void onPatchSettings({ autoSelfCorrection: v })}
+            ariaLabel="Auto self-correction"
           />
-          <div>
-            <div className="font-medium">Auto self-correction</div>
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Keeps only your final intended phrasing (“Tuesday, no wait, Thursday” → “Thursday”).
-            </div>
-          </div>
-        </label>
+        </div>
 
-        <label className="flex items-start gap-3 text-sm cursor-pointer">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={settings.smartLists}
-            onChange={(e) => void onPatchSettings({ smartLists: e.target.checked })}
-          />
+        <div
+          className="px-5 py-4 flex items-center justify-between gap-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div>
-            <div className="font-medium">Smart numbered & bulleted lists</div>
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Automatically formats enumerated spoken items (“first…, second…, third…”) into lists.
+            <div className="text-[13.5px] font-medium">Smart lists</div>
+            <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              Formats enumerated speech (“first…, second…, third…”) into clean lists.
             </div>
           </div>
-        </label>
+          <ToggleSwitch
+            checked={settings.smartLists}
+            onChange={(v) => void onPatchSettings({ smartLists: v })}
+            ariaLabel="Smart lists"
+          />
+        </div>
       </section>
 
-      {/* App-Specific Overrides */}
+      {/* Per-App Overrides */}
       <section className="space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-          App-Specific Overrides
-        </h2>
+        <div>
+          <h2 className="text-[14px] font-semibold">App-specific overrides</h2>
+          <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            Automatically switch tone when dictating inside specific desktop apps.
+          </p>
+        </div>
 
         <form
           onSubmit={(e) => void handleAddRule(e)}
-          className="rounded-2xl border p-4 flex flex-col sm:flex-row gap-2.5"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          className="rounded-2xl border p-3.5 flex flex-col sm:flex-row gap-2"
+          style={{ backgroundColor: 'var(--bg-surface-subtle)', borderColor: 'var(--border-subtle)' }}
         >
           <input
             type="text"
             required
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Label (e.g. VS Code)"
-            className="flex-1 text-sm px-3 py-2 rounded-xl border outline-none"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+            placeholder="App name (e.g. VS Code)"
+            className="flex-1 text-[13px] px-3 py-2 rounded-xl border outline-none"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
           />
           <input
             type="text"
             required
             value={appMatch}
             onChange={(e) => setAppMatch(e.target.value)}
-            placeholder="Process match (e.g. code, slack, gmail)"
-            className="flex-1 text-sm px-3 py-2 rounded-xl border outline-none font-mono"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+            placeholder="Process match (e.g. code, slack)"
+            className="flex-1 text-[13px] px-3 py-2 rounded-xl border outline-none font-mono-code"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
           />
           <select
             value={ruleStyle}
             onChange={(e) => setRuleStyle(e.target.value as StyleMode)}
-            className="text-xs px-3 py-2 rounded-xl border outline-none"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+            className="text-[12px] font-medium px-3 py-2 rounded-xl border outline-none"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
           >
             <option value="TECHNICAL">Technical</option>
-            <option value="CASUAL">Casual Chat</option>
+            <option value="CASUAL">Casual</option>
             <option value="FORMAL">Formal</option>
-            <option value="CLEAN_AUTO">Clean Auto</option>
+            <option value="CLEAN_AUTO">Clean & Natural</option>
           </select>
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium text-white cursor-pointer shrink-0"
-            style={{ backgroundColor: 'var(--accent-primary)' }}
+            className="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-full text-[12.5px] font-medium cursor-pointer shrink-0"
+            style={{ backgroundColor: 'var(--btn-ink-bg)', color: 'var(--btn-ink-fg)' }}
           >
-            <Plus className="w-3.5 h-3.5" /> Add App
+            <Plus className="w-3.5 h-3.5" /> Add
           </button>
         </form>
 
-        <div
-          className="rounded-2xl border divide-y overflow-hidden"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          {rules.length === 0 ? (
-            <div className="p-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-              No app overrides configured yet. Add rules for VS Code, Slack, or Gmail above.
-            </div>
-          ) : (
-            rules.map((r) => (
+        {rules.length > 0 && (
+          <div
+            className="rounded-2xl border divide-y overflow-hidden"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          >
+            {rules.map((r) => (
               <div
                 key={r.id}
-                className="px-4 py-3 flex items-center justify-between gap-3"
+                className="group px-4 py-3 flex items-center justify-between gap-3"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="text-sm font-medium">{r.displayName}</span>
+                  <span className="text-[13.5px] font-medium">{r.displayName}</span>
                   <span
-                    className="text-xs font-mono px-2 py-0.5 rounded"
-                    style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-muted)' }}
+                    className="text-[11.5px] font-mono-code px-2 py-0.5 rounded-md"
+                    style={{ backgroundColor: 'var(--bg-sidebar)', color: 'var(--text-muted)' }}
                   >
                     {r.appMatch}
                   </span>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <span
-                    className="text-xs font-medium px-2.5 py-0.5 rounded-full"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+                    className="text-[11.5px] font-medium px-2.5 py-0.5 rounded-full"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent-primary)',
+                    }}
                   >
                     {r.styleMode}
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleDeleteRule(r.id)}
-                    className="p-1.5 rounded-lg border cursor-pointer"
-                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                    className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

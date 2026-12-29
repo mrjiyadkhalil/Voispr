@@ -156,20 +156,20 @@ export function PillApp() {
   const isOfflineWarn =
     state.phase === 'error' && state.code === 'NETWORK_OFFLINE';
 
-  // State 1: Idle Resting (unhovered)
+  // State 1: Idle Resting (Wispr Flow ultra-slim hairline capsule)
   if (state.phase === 'idle' && !hovered) {
     return (
       <div
-        className="w-screen h-screen flex items-end justify-center pb-2 select-none"
+        className="w-screen h-screen flex items-end justify-center pb-2.5 select-none"
         onMouseEnter={handleMouseEnter}
         onContextMenu={handleContextMenu}
       >
         <div
-          className="pill-spring w-[56px] h-[8px] rounded-full cursor-pointer"
+          className="pill-spring w-[44px] h-[6px] rounded-full cursor-pointer"
           style={{
-            backgroundColor: 'rgba(18, 18, 21, 0.58)',
-            border: '1px solid rgba(255, 255, 255, 0.16)',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.28)',
+            backgroundColor: 'rgba(17, 17, 19, 0.72)',
+            border: '1px solid rgba(255, 255, 255, 0.22)',
+            boxShadow: '0 2px 10px rgba(0, 0, 0, 0.32)',
           }}
         />
       </div>

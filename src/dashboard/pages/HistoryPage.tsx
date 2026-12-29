@@ -49,23 +49,18 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
 
   useEffect(() => {
     return () => {
-      if (audioEl) {
-        audioEl.pause();
-      }
+      if (audioEl) audioEl.pause();
     };
   }, [audioEl]);
 
-  const apps = Array.from(
-    new Set(transcripts.map((t) => t.targetApp ?? 'Unknown')),
-  ).sort();
+  const apps = Array.from(new Set(transcripts.map((t) => t.targetApp ?? 'Desktop'))).sort();
 
   const filtered = transcripts.filter((t) => {
-    if (appFilter !== 'ALL' && (t.targetApp ?? 'Unknown') !== appFilter) return false;
+    if (appFilter !== 'ALL' && (t.targetApp ?? 'Desktop') !== appFilter) return false;
     if (modeFilter !== 'ALL' && t.languageMode !== modeFilter) return false;
     return true;
   });
 
-  // Group chronologically by day label
   const grouped: { label: string; items: TranscriptRecord[] }[] = [];
   for (const rec of filtered) {
     const label = groupLabel(rec.createdAt);
@@ -80,7 +75,7 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
   async function handleCopy(id: string, text: string) {
     await navigator.clipboard.writeText(text);
     setCopiedId(id);
-    window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+    window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1400);
   }
 
   async function handlePlayAudio(id: string) {
@@ -89,9 +84,7 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
       setPlayingId(null);
       return;
     }
-    if (audioEl) {
-      audioEl.pause();
-    }
+    if (audioEl) audioEl.pause();
     try {
       const b64 = await api.readTranscriptAudioB64(id);
       const audio = new Audio(`data:audio/wav;base64,${b64}`);
@@ -127,37 +120,43 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">History</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-          Search Bangla & English transcripts, play back saved audio, or retry offline recordings.
+        <h1 className="font-editorial text-[32px] leading-tight font-normal">History</h1>
+        <p className="text-[13.5px] mt-1" style={{ color: 'var(--text-secondary)' }}>
+          Search past dictations in বাংলা or English, play saved audio, or retry failed entries.
         </p>
       </div>
 
-      {/* Search & Filters */}
+      {/* Calm Search & Pill Filters */}
       <div className="flex flex-col sm:flex-row gap-2.5">
         <div
-          className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl border"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          className="flex-1 flex items-center gap-2 px-3.5 py-2 rounded-xl border"
+          style={{
+            backgroundColor: 'var(--bg-surface-subtle)',
+            borderColor: 'var(--border-subtle)',
+          }}
         >
           <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search transcripts (বাংলা or English)…"
-            className="w-full text-sm bg-transparent outline-none banglish-text"
+            placeholder="Search transcripts…"
+            className="w-full text-[13.5px] bg-transparent outline-none banglish-text"
           />
         </div>
 
         <select
           value={appFilter}
           onChange={(e) => setAppFilter(e.target.value)}
-          className="text-xs px-3 py-2 rounded-xl border outline-none"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          className="text-[12px] font-medium px-3 py-2 rounded-xl border outline-none cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-surface-subtle)',
+            borderColor: 'var(--border-subtle)',
+          }}
         >
-          <option value="ALL">App: All</option>
+          <option value="ALL">All Apps</option>
           {apps.map((a) => (
             <option key={a} value={a}>
               {a}
@@ -168,32 +167,31 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
         <select
           value={modeFilter}
           onChange={(e) => setModeFilter(e.target.value)}
-          className="text-xs px-3 py-2 rounded-xl border outline-none"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          className="text-[12px] font-medium px-3 py-2 rounded-xl border outline-none cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-surface-subtle)',
+            borderColor: 'var(--border-subtle)',
+          }}
         >
-          <option value="ALL">Mode: All</option>
+          <option value="ALL">All Modes</option>
           <option value="BANGLISH_BN_EN">BN + EN</option>
           <option value="ENGLISH_ONLY">English</option>
           <option value="PURE_BANGLA">Pure Bangla</option>
         </select>
       </div>
 
-      {/* Grouped Transcript Cards */}
+      {/* Grouped Timeline */}
       {grouped.length === 0 ? (
         <div
-          className="rounded-2xl border p-10 text-center text-sm"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-muted)',
-          }}
+          className="rounded-2xl border border-dashed py-12 text-center text-sm"
+          style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}
         >
           No matching transcripts found.
         </div>
       ) : (
         <div className="space-y-6">
           {grouped.map((group) => (
-            <div key={group.label} className="space-y-2.5">
+            <div key={group.label} className="space-y-2">
               <h2
                 className="text-[11px] font-semibold uppercase tracking-wider px-1"
                 style={{ color: 'var(--text-muted)' }}
@@ -201,7 +199,13 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
                 {group.label}
               </h2>
 
-              <div className="space-y-3">
+              <div
+                className="rounded-2xl border divide-y overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
                 {group.items.map((item) => {
                   const showRaw = !!expandedRaw[item.id];
                   const durSec = Math.max(1, Math.round(item.audioDurationMs / 1000));
@@ -210,168 +214,145 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
                   return (
                     <div
                       key={item.id}
-                      className="rounded-2xl border p-4 space-y-3"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: isFailed ? 'var(--status-warning)' : 'var(--border-subtle)',
-                      }}
+                      className="group px-4 py-4 flex items-start gap-4 transition-colors hover:bg-[var(--bg-surface-hover)]"
+                      style={{ borderColor: 'var(--border-subtle)' }}
                     >
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                        <span style={{ color: 'var(--text-secondary)' }}>
-                          {new Date(item.createdAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                        <span
-                          className="px-2 py-0.5 rounded-md"
-                          style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-secondary)' }}
-                        >
-                          {item.targetApp ?? 'Desktop'}
-                        </span>
-                        <span
-                          className="px-2 py-0.5 rounded-md"
-                          style={{
-                            backgroundColor: 'var(--accent-lavender)',
-                            color: 'var(--accent-lavender-fg)',
-                          }}
-                        >
-                          {item.languageMode === 'BANGLISH_BN_EN' ? 'BN+EN' : item.languageMode}
-                        </span>
-                        {item.latencyMs > 0 && (
-                          <span style={{ color: 'var(--text-muted)' }}>
-                            {(item.latencyMs / 1000).toFixed(2)}s
-                          </span>
+                      <div
+                        className="w-[62px] shrink-0 pt-0.5 text-[11.5px] font-mono-code tabular-nums"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {new Date(item.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+
+                      <div className="flex-1 min-w-0 space-y-2">
+                        {item.cleanedText ? (
+                          <p className="text-[14px] banglish-text whitespace-pre-wrap break-words">
+                            {item.cleanedText}
+                          </p>
+                        ) : (
+                          <p className="text-[13.5px]" style={{ color: 'var(--status-error)' }}>
+                            {item.errorMessage ?? 'Audio saved locally — click retry'}
+                          </p>
                         )}
-                        {item.wordCount > 0 && (
-                          <span style={{ color: 'var(--text-muted)' }}>
-                            {item.wordCount} words
+
+                        <div
+                          className="flex flex-wrap items-center gap-2 text-[11px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <span>{item.targetApp ?? 'Desktop'}</span>
+                          <span>·</span>
+                          <span
+                            className="px-1.5 py-0.5 rounded font-mono-code"
+                            style={{
+                              backgroundColor: 'var(--accent-lavender)',
+                              color: 'var(--accent-lavender-fg)',
+                            }}
+                          >
+                            {item.languageMode === 'BANGLISH_BN_EN' ? 'BN+EN' : item.languageMode}
                           </span>
-                        )}
-                        {isFailed && (
-                          <span className="text-amber-600 font-semibold">
-                            ⚠ {item.status === 'offline_queued' ? 'Offline Saved' : 'Failed'}
-                          </span>
+                          {item.latencyMs > 0 && (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono-code">
+                                {(item.latencyMs / 1000).toFixed(2)}s
+                              </span>
+                            </>
+                          )}
+                          {isFailed && (
+                            <span className="text-amber-600 font-medium">
+                              · {item.status === 'offline_queued' ? 'Offline' : 'Failed'}
+                            </span>
+                          )}
+                          {item.rawText && item.rawText !== item.cleanedText && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedRaw((prev) => ({ ...prev, [item.id]: !showRaw }))
+                              }
+                              className="inline-flex items-center gap-0.5 ml-1 cursor-pointer hover:underline"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {showRaw ? (
+                                <ChevronDown className="w-3 h-3" />
+                              ) : (
+                                <ChevronRight className="w-3 h-3" />
+                              )}
+                              Raw STT
+                            </button>
+                          )}
+                        </div>
+
+                        {showRaw && item.rawText && (
+                          <p
+                            className="text-xs p-2.5 rounded-lg banglish-text"
+                            style={{
+                              backgroundColor: 'var(--bg-sidebar)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            {item.rawText}
+                          </p>
                         )}
                       </div>
 
-                      {item.cleanedText ? (
-                        <p className="text-[14.5px] banglish-text whitespace-pre-wrap">
-                          {item.cleanedText}
-                        </p>
-                      ) : (
-                        <p className="text-sm" style={{ color: 'var(--status-error)' }}>
-                          {item.errorMessage ?? 'Audio saved locally. Click Retry to transcribe.'}
-                        </p>
-                      )}
-
-                      {item.rawText && item.rawText !== item.cleanedText && (
-                        <div>
+                      {/* Hover-revealed minimalist action cluster */}
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                        {item.audioPath && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setExpandedRaw((prev) => ({ ...prev, [item.id]: !showRaw }))
-                            }
-                            className="inline-flex items-center gap-1 text-xs cursor-pointer"
-                            style={{ color: 'var(--text-muted)' }}
+                            onClick={() => void handlePlayAudio(item.id)}
+                            title={`Play 0:${durSec.toString().padStart(2, '0')} audio`}
+                            className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                            style={{ color: 'var(--text-secondary)' }}
                           >
-                            {showRaw ? (
-                              <ChevronDown className="w-3.5 h-3.5" />
+                            {playingId === item.id ? (
+                              <Square className="w-3.5 h-3.5 fill-current" />
                             ) : (
-                              <ChevronRight className="w-3.5 h-3.5" />
+                              <Play className="w-3.5 h-3.5 fill-current" />
                             )}
-                            Show raw STT transcript
                           </button>
-                          {showRaw && (
-                            <p
-                              className="mt-1.5 text-xs p-2.5 rounded-lg banglish-text"
-                              style={{
-                                backgroundColor: 'var(--bg-canvas)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              {item.rawText}
-                            </p>
-                          )}
-                        </div>
-                      )}
-
-                      <div
-                        className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <div>
-                          {item.audioPath && (
-                            <button
-                              type="button"
-                              onClick={() => void handlePlayAudio(item.id)}
-                              className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-1 rounded-lg border cursor-pointer"
-                              style={{
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              {playingId === item.id ? (
-                                <Square className="w-3 h-3 fill-current" />
-                              ) : (
-                                <Play className="w-3 h-3 fill-current" />
-                              )}
-                              0:{durSec.toString().padStart(2, '0')} Audio
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {item.cleanedText && (
-                            <button
-                              type="button"
-                              onClick={() => void handleCopy(item.id, item.cleanedText!)}
-                              className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border cursor-pointer"
-                              style={{ borderColor: 'var(--border-subtle)' }}
-                            >
-                              {copiedId === item.id ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-500" /> Copied
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5" /> Copy
-                                </>
-                              )}
-                            </button>
-                          )}
-
-                          {item.audioPath && (
-                            <button
-                              type="button"
-                              disabled={retryingId === item.id}
-                              onClick={() => void handleRetry(item.id)}
-                              className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border cursor-pointer disabled:opacity-50"
-                              style={{
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--accent-primary)',
-                              }}
-                            >
-                              <RefreshCw
-                                className={`w-3.5 h-3.5 ${retryingId === item.id ? 'animate-spin' : ''}`}
-                              />
-                              {retryingId === item.id ? 'Retrying…' : 'Retry'}
-                            </button>
-                          )}
-
+                        )}
+                        {item.cleanedText && (
                           <button
                             type="button"
-                            onClick={() => void handleDelete(item.id)}
-                            title="Delete transcript"
-                            className="p-1.5 rounded-lg border cursor-pointer"
-                            style={{
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-muted)',
-                            }}
+                            onClick={() => void handleCopy(item.id, item.cleanedText!)}
+                            title="Copy"
+                            className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                            style={{ color: 'var(--text-secondary)' }}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            {copiedId === item.id ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
                           </button>
-                        </div>
+                        )}
+                        {item.audioPath && (
+                          <button
+                            type="button"
+                            disabled={retryingId === item.id}
+                            onClick={() => void handleRetry(item.id)}
+                            title="Retry transcription"
+                            className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                            style={{ color: 'var(--accent-primary)' }}
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${retryingId === item.id ? 'animate-spin' : ''}`}
+                            />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(item.id)}
+                          title="Delete"
+                          className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                   );

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart';
+import {
+  disable as disableAutostart,
+  enable as enableAutostart,
+  isEnabled as isAutostartEnabled,
+} from '@tauri-apps/plugin-autostart';
 import { Check, Download, FolderOpen, KeyRound, Shield, Trash2 } from 'lucide-react';
 import { api, formatError } from '../../lib/tauri';
 import type {
@@ -12,6 +16,7 @@ import type {
   ProviderKeyStatus,
   SttProvider,
 } from '../../lib/types';
+import { ToggleSwitch } from '../components/ToggleSwitch';
 
 type SettingsSubTab = 'general' | 'audio' | 'providers' | 'language' | 'privacy';
 
@@ -27,7 +32,7 @@ interface SettingsPageProps {
 
 const PROVIDERS: { id: AiProvider; label: string; desc: string }[] = [
   { id: 'groq', label: 'Groq', desc: 'Ultra-fast Whisper STT & Llama cleanup' },
-  { id: 'gemini', label: 'Google Gemini', desc: 'gemini-2.5-flash (2-step cleanup or 1-step direct audio)' },
+  { id: 'gemini', label: 'Google Gemini', desc: 'gemini-2.5-flash (2-step or 1-step direct audio)' },
   { id: 'soniox', label: 'Soniox', desc: 'Real-time WebSocket BN+EN code-switching STT' },
 ];
 
@@ -67,11 +72,8 @@ export function SettingsPage({
 
   async function handleToggleAutostart(enabled: boolean) {
     try {
-      if (enabled) {
-        await enableAutostart();
-      } else {
-        await disableAutostart();
-      }
+      if (enabled) await enableAutostart();
+      else await disableAutostart();
       setAutostart(enabled);
     } catch (err) {
       onError(formatError(err));
@@ -85,7 +87,7 @@ export function SettingsPage({
       const status = await api.saveApiKey(provider, raw);
       onKeyStatusesChange(keyStatuses.map((k) => (k.provider === provider ? status : k)));
       setKeyDrafts((prev) => ({ ...prev, [provider]: '' }));
-      setTestMessages((prev) => ({ ...prev, [provider]: 'Saved in OS Keychain' }));
+      setTestMessages((prev) => ({ ...prev, [provider]: 'Saved in Keychain' }));
     } catch (err) {
       setTestMessages((prev) => ({ ...prev, [provider]: formatError(err) }));
     }
@@ -139,23 +141,23 @@ export function SettingsPage({
   const SUB_TABS: { id: SettingsSubTab; label: string }[] = [
     { id: 'general', label: 'General' },
     { id: 'audio', label: 'Audio' },
-    { id: 'providers', label: 'AI Providers (BYOK)' },
+    { id: 'providers', label: 'AI Providers' },
     { id: 'language', label: 'Language' },
     { id: 'privacy', label: 'Privacy' },
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-          Configure hotkeys, microphone, BYOK API keys, Banglish rules, and local privacy.
+        <h1 className="font-editorial text-[32px] leading-tight font-normal">Settings</h1>
+        <p className="text-[13.5px] mt-1" style={{ color: 'var(--text-secondary)' }}>
+          Personalize shortcuts, audio input, BYOK API keys, and local privacy.
         </p>
       </div>
 
-      {/* Segmented Sub-Tab Bar */}
+      {/* Wispr Flow Pill Tab Strip */}
       <div
-        className="inline-flex flex-wrap gap-1 p-1 rounded-xl border"
+        className="inline-flex flex-wrap gap-1 p-1 rounded-full border"
         style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
       >
         {SUB_TABS.map((t) => {
@@ -165,7 +167,7 @@ export function SettingsPage({
               key={t.id}
               type="button"
               onClick={() => setSubTab(t.id)}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+              className="px-3.5 py-1.5 rounded-full text-[12.5px] font-medium cursor-pointer transition-all"
               style={{
                 backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                 color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -180,77 +182,90 @@ export function SettingsPage({
 
       {/* 1. GENERAL */}
       {subTab === 'general' && (
-        <div
-          className="rounded-2xl border p-5 space-y-5"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+        <div className="space-y-4">
+          <div
+            className="rounded-2xl border p-5 grid grid-cols-1 sm:grid-cols-3 gap-4"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                 Push-to-Talk Chord
               </label>
               <input
                 type="text"
                 value={settings.pttShortcut}
                 onChange={(e) => void onPatchSettings({ pttShortcut: e.target.value })}
-                className="w-full text-xs font-mono px-3 py-2 rounded-xl border outline-none"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                className="w-full text-[12px] font-mono-code px-3 py-2 rounded-xl border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  borderColor: 'var(--border-strong)',
+                }}
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                 Hands-Free Toggle
               </label>
               <input
                 type="text"
                 value={settings.handsFreeShortcut}
                 onChange={(e) => void onPatchSettings({ handsFreeShortcut: e.target.value })}
-                className="w-full text-xs font-mono px-3 py-2 rounded-xl border outline-none"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                className="w-full text-[12px] font-mono-code px-3 py-2 rounded-xl border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  borderColor: 'var(--border-strong)',
+                }}
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                 Paste Last Shortcut
               </label>
               <input
                 type="text"
                 value={settings.pasteLastShortcut}
                 onChange={(e) => void onPatchSettings({ pasteLastShortcut: e.target.value })}
-                className="w-full text-xs font-mono px-3 py-2 rounded-xl border outline-none"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                className="w-full text-[12px] font-mono-code px-3 py-2 rounded-xl border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  borderColor: 'var(--border-strong)',
+                }}
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Appearance Theme
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Theme
               </label>
               <select
                 value={settings.theme}
                 onChange={(e) => void onPatchSettings({ theme: e.target.value })}
-                className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                className="w-full text-[13px] px-3 py-2 rounded-xl border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  borderColor: 'var(--border-strong)',
+                }}
               >
                 <option value="system">System</option>
-                <option value="light">Light (Warm Editorial)</option>
-                <option value="dark">Dark (Carbon Obsidian)</option>
+                <option value="light">Light (Editorial)</option>
+                <option value="dark">Dark (Obsidian)</option>
               </select>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Floating Pill Visibility
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Flow Bar Pill
               </label>
               <select
                 value={settings.pillVisibility}
                 onChange={(e) => void onPatchSettings({ pillVisibility: e.target.value })}
-                className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                className="w-full text-[13px] px-3 py-2 rounded-xl border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  borderColor: 'var(--border-strong)',
+                }}
               >
                 <option value="always">Always show resting pill</option>
                 <option value="active_only">Show only while active</option>
@@ -258,15 +273,18 @@ export function SettingsPage({
               </select>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Pill Dock Position
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Pill Position
               </label>
               <select
                 value={settings.pillPosition}
                 onChange={(e) => void onPatchSettings({ pillPosition: e.target.value })}
-                className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                className="w-full text-[13px] px-3 py-2 rounded-xl border outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  borderColor: 'var(--border-strong)',
+                }}
               >
                 <option value="bottom_center">Bottom-Center</option>
                 <option value="top_center">Top-Center</option>
@@ -276,42 +294,50 @@ export function SettingsPage({
             </div>
           </div>
 
-          <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.enableModifierPttHook}
-                onChange={(e) => void onPatchSettings({ enableModifierPttHook: e.target.checked })}
-              />
-              <span>Enable modifier-only Push-to-Talk (Ctrl+Win on Windows / Right Option on macOS)</span>
-            </label>
-
-            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.autoPaste}
-                onChange={(e) => void onPatchSettings({ autoPaste: e.target.checked })}
-              />
-              <span>Auto-paste directly into the active app</span>
-            </label>
-
-            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.restoreClipboard}
-                onChange={(e) => void onPatchSettings({ restoreClipboard: e.target.checked })}
-              />
-              <span>Restore previous clipboard (text & images) after auto-paste</span>
-            </label>
-
-            <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autostart}
-                onChange={(e) => void handleToggleAutostart(e.target.checked)}
-              />
-              <span>Launch Voispr automatically at OS startup</span>
-            </label>
+          <div
+            className="rounded-2xl border divide-y overflow-hidden"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          >
+            {[
+              {
+                label: 'Modifier-only Push-to-Talk',
+                desc: 'Hold Ctrl+Win (Windows) or Right Option (macOS) for instant dictation.',
+                val: settings.enableModifierPttHook,
+                onChange: (v: boolean) => void onPatchSettings({ enableModifierPttHook: v }),
+              },
+              {
+                label: 'Auto-paste into active app',
+                desc: 'Inserts formatted text directly at your cursor.',
+                val: settings.autoPaste,
+                onChange: (v: boolean) => void onPatchSettings({ autoPaste: v }),
+              },
+              {
+                label: 'Preserve previous clipboard',
+                desc: 'Restores your copied text or screenshot right after pasting.',
+                val: settings.restoreClipboard,
+                onChange: (v: boolean) => void onPatchSettings({ restoreClipboard: v }),
+              },
+              {
+                label: 'Launch at startup',
+                desc: 'Start Voispr quietly in the system tray when you log in.',
+                val: autostart,
+                onChange: (v: boolean) => void handleToggleAutostart(v),
+              },
+            ].map((row) => (
+              <div
+                key={row.label}
+                className="px-5 py-3.5 flex items-center justify-between gap-4"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <div>
+                  <div className="text-[13.5px] font-medium">{row.label}</div>
+                  <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    {row.desc}
+                  </div>
+                </div>
+                <ToggleSwitch checked={row.val} onChange={row.onChange} ariaLabel={row.label} />
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -319,20 +345,21 @@ export function SettingsPage({
       {/* 2. AUDIO */}
       {subTab === 'audio' && (
         <div
-          className="rounded-2xl border p-5 space-y-4"
+          className="rounded-2xl border divide-y overflow-hidden"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+          <div className="p-5 space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <label className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
               Input Microphone
             </label>
             <select
               value={settings.audioDeviceName ?? ''}
-              onChange={(e) =>
-                void onPatchSettings({ audioDeviceName: e.target.value || null })
-              }
-              className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+              onChange={(e) => void onPatchSettings({ audioDeviceName: e.target.value || null })}
+              className="w-full text-[13.5px] px-3.5 py-2 rounded-xl border outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                borderColor: 'var(--border-strong)',
+              }}
             >
               <option value="">System Default Microphone</option>
               {devices.map((d) => (
@@ -343,37 +370,53 @@ export function SettingsPage({
             </select>
           </div>
 
-          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
+          <div
+            className="px-5 py-4 flex items-center justify-between gap-4"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <div className="text-[13.5px] font-medium">Interaction sound cues</div>
+              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                Play soft tactile clicks when starting, stopping, or pasting dictation.
+              </div>
+            </div>
+            <ToggleSwitch
               checked={settings.soundCues}
-              onChange={(e) => void onPatchSettings({ soundCues: e.target.checked })}
+              onChange={(v) => void onPatchSettings({ soundCues: v })}
+              ariaLabel="Interaction sound cues"
             />
-            <span>Play subtle tactile audio cues on start, stop, and paste</span>
-          </label>
+          </div>
 
-          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
+          <div
+            className="px-5 py-4 flex items-center justify-between gap-4"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <div className="text-[13.5px] font-medium">Trim edge silence</div>
+              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                Strips leading/trailing dead air before upload to reduce latency.
+              </div>
+            </div>
+            <ToggleSwitch
               checked={settings.trimSilence}
-              onChange={(e) => void onPatchSettings({ trimSilence: e.target.checked })}
+              onChange={(v) => void onPatchSettings({ trimSilence: v })}
+              ariaLabel="Trim edge silence"
             />
-            <span>Trim leading & trailing silence before API upload (reduces latency & hallucinations)</span>
-          </label>
+          </div>
         </div>
       )}
 
       {/* 3. AI PROVIDERS (BYOK) */}
       {subTab === 'providers' && (
         <div className="space-y-4">
-          {/* Pipeline Mode */}
           <div
-            className="rounded-2xl border p-5 space-y-3"
+            className="rounded-2xl border p-5 space-y-4"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
           >
-            <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Pipeline Architecture
+            <div className="text-[12px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              Pipeline Mode
             </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(
                 [
@@ -384,8 +427,8 @@ export function SettingsPage({
                   },
                   {
                     id: 'gemini_direct_audio',
-                    title: '1-Step Direct Audio (Gemini 2.5 Flash)',
-                    desc: 'Raw audio straight to Gemini — highest Banglish fidelity',
+                    title: '1-Step Gemini Direct Audio',
+                    desc: 'Raw audio straight to Gemini 2.5 Flash — best Banglish accuracy',
                   },
                 ] as { id: PipelineMode; title: string; desc: string }[]
               ).map((opt) => {
@@ -395,14 +438,14 @@ export function SettingsPage({
                     key={opt.id}
                     type="button"
                     onClick={() => void onPatchSettings({ pipelineMode: opt.id })}
-                    className="text-left p-3.5 rounded-xl border cursor-pointer"
+                    className="text-left p-4 rounded-xl border cursor-pointer transition-all"
                     style={{
-                      backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                      backgroundColor: active ? 'var(--bg-cream-hero)' : 'var(--bg-surface-subtle)',
                       borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     }}
                   >
-                    <div className="text-sm font-semibold">{opt.title}</div>
-                    <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    <div className="text-[13.5px] font-semibold">{opt.title}</div>
+                    <div className="text-[12px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
                       {opt.desc}
                     </div>
                   </button>
@@ -411,9 +454,9 @@ export function SettingsPage({
             </div>
 
             {settings.pipelineMode === 'two_step' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                     Speech-to-Text (STT)
                   </label>
                   <select
@@ -425,8 +468,11 @@ export function SettingsPage({
                         sttModel: p === 'groq' ? 'whisper-large-v3-turbo' : 'stt-rt-v5',
                       });
                     }}
-                    className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                    className="w-full text-[13px] px-3 py-2 rounded-xl border outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-subtle)',
+                      borderColor: 'var(--border-strong)',
+                    }}
                   >
                     <option value="groq">Groq · whisper-large-v3-turbo</option>
                     <option value="soniox">Soniox Real-Time WS · stt-rt-v5</option>
@@ -434,8 +480,8 @@ export function SettingsPage({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Cleanup & Formatting LLM
+                  <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Cleanup LLM
                   </label>
                   <select
                     value={settings.llmProvider}
@@ -446,8 +492,11 @@ export function SettingsPage({
                         llmModel: p === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash',
                       });
                     }}
-                    className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+                    className="w-full text-[13px] px-3 py-2 rounded-xl border outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-subtle)',
+                      borderColor: 'var(--border-strong)',
+                    }}
                   >
                     <option value="gemini">Google Gemini · gemini-2.5-flash</option>
                     <option value="groq">Groq · llama-3.3-70b-versatile</option>
@@ -458,18 +507,20 @@ export function SettingsPage({
             )}
           </div>
 
-          {/* OS Keychain API Keys */}
           <div
-            className="rounded-2xl border p-5 space-y-3.5"
+            className="rounded-2xl border divide-y overflow-hidden"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold">
+            <div
+              className="px-5 py-3.5 flex items-center justify-between"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex items-center gap-2 text-[13.5px] font-semibold">
                 <KeyRound className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-                API Keys (Stored in Native OS Keychain)
+                BYOK API Keys (OS Keychain)
               </div>
               <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                Never written to disk or synced
+                Encrypted locally · Never synced
               </span>
             </div>
 
@@ -478,16 +529,16 @@ export function SettingsPage({
               return (
                 <div
                   key={id}
-                  className="p-3.5 rounded-xl border space-y-2.5"
+                  className="p-4 space-y-2.5"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-sm font-medium flex items-center gap-2">
+                      <div className="text-[13.5px] font-medium flex items-center gap-2">
                         {label}
                         {status?.configured && (
                           <span
-                            className="inline-flex items-center gap-1 text-[11px] font-mono px-1.5 py-0.5 rounded"
+                            className="inline-flex items-center gap-1 text-[11px] font-mono-code px-2 py-0.5 rounded-full"
                             style={{
                               backgroundColor: 'var(--accent-soft)',
                               color: 'var(--accent-primary)',
@@ -497,12 +548,15 @@ export function SettingsPage({
                           </span>
                         )}
                       </div>
-                      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                         {desc}
                       </div>
                     </div>
                     {testMessages[id] && (
-                      <span className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+                      <span
+                        className="text-[11.5px] font-mono-code"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         {testMessages[id]}
                       </span>
                     )}
@@ -518,17 +572,17 @@ export function SettingsPage({
                       placeholder={
                         status?.configured ? 'Enter new key to replace…' : `Paste ${label} API key…`
                       }
-                      className="flex-1 text-sm px-3 py-1.5 rounded-xl border outline-none"
+                      className="flex-1 text-[13px] px-3.5 py-1.5 rounded-xl border outline-none"
                       style={{
-                        backgroundColor: 'var(--bg-canvas)',
+                        backgroundColor: 'var(--bg-surface-subtle)',
                         borderColor: 'var(--border-strong)',
                       }}
                     />
                     <button
                       type="button"
                       onClick={() => void handleSaveKey(id)}
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-white cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent-primary)' }}
+                      className="px-3.5 py-1.5 rounded-full text-[12px] font-medium cursor-pointer"
+                      style={{ backgroundColor: 'var(--btn-ink-bg)', color: 'var(--btn-ink-fg)' }}
                     >
                       Save
                     </button>
@@ -536,7 +590,7 @@ export function SettingsPage({
                       type="button"
                       disabled={!status?.configured}
                       onClick={() => void handleTestProvider(id)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer disabled:opacity-40"
+                      className="px-3.5 py-1.5 rounded-full text-[12px] font-medium border cursor-pointer disabled:opacity-40"
                       style={{ borderColor: 'var(--border-strong)' }}
                     >
                       Test
@@ -546,7 +600,7 @@ export function SettingsPage({
                         type="button"
                         onClick={() => void handleDeleteKey(id)}
                         title="Remove key"
-                        className="p-2 rounded-xl border cursor-pointer"
+                        className="p-2 rounded-full border cursor-pointer"
                         style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -563,20 +617,23 @@ export function SettingsPage({
       {/* 4. LANGUAGE */}
       {subTab === 'language' && (
         <div
-          className="rounded-2xl border p-5 space-y-4"
+          className="rounded-2xl border divide-y overflow-hidden"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Primary Dictation Language Mode
+          <div className="p-5 space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <label className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Primary Dictation Mode
             </label>
             <select
               value={settings.languageMode}
               onChange={(e) =>
                 void onPatchSettings({ languageMode: e.target.value as LanguageMode })
               }
-              className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+              className="w-full text-[13.5px] px-3.5 py-2 rounded-xl border outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                borderColor: 'var(--border-strong)',
+              }}
             >
               <option value="BANGLISH_BN_EN">Banglish (বাংলা + English Code-Switching)</option>
               <option value="ENGLISH_ONLY">English Only</option>
@@ -585,33 +642,41 @@ export function SettingsPage({
             </select>
           </div>
 
-          <label className="flex items-start gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={settings.keepEnglishScriptInBanglish}
-              onChange={(e) =>
-                void onPatchSettings({ keepEnglishScriptInBanglish: e.target.checked })
-              }
-            />
+          <div
+            className="px-5 py-4 flex items-center justify-between gap-4"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             <div>
-              <div className="font-medium">
-                Keep spoken English words & technical terms in English script
+              <div className="text-[13.5px] font-medium">
+                Keep spoken English words in English script
               </div>
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Writes “আজকে API deploy করবো।” instead of transliterating English into Bangla script.
+              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                Outputs “আজকে API deploy করবো।” instead of transliterating English into Bangla.
               </div>
             </div>
-          </label>
-
-          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.banglaDari}
-              onChange={(e) => void onPatchSettings({ banglaDari: e.target.checked })}
+            <ToggleSwitch
+              checked={settings.keepEnglishScriptInBanglish}
+              onChange={(v) => void onPatchSettings({ keepEnglishScriptInBanglish: v })}
+              ariaLabel="Keep spoken English words in English script"
             />
-            <span>Use Bangla Dari (।) for Bengali sentence endings</span>
-          </label>
+          </div>
+
+          <div
+            className="px-5 py-4 flex items-center justify-between gap-4"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <div className="text-[13.5px] font-medium">Use Bangla Dari (।)</div>
+              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                End Bengali sentences with Dari (।) instead of a Latin period (.).
+              </div>
+            </div>
+            <ToggleSwitch
+              checked={settings.banglaDari}
+              onChange={(v) => void onPatchSettings({ banglaDari: v })}
+              ariaLabel="Use Bangla Dari"
+            />
+          </div>
         </div>
       )}
 
@@ -621,22 +686,25 @@ export function SettingsPage({
           className="rounded-2xl border p-5 space-y-5"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex items-center gap-2 text-sm font-semibold">
+          <div className="flex items-center gap-2 text-[14px] font-semibold">
             <Shield className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-            Local-First Privacy & Retention
+            Local-First Privacy
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Local Audio Retention Window (for History Playback & Offline Retry)
+            <label className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Local Audio Retention (for History Playback & Offline Retry)
             </label>
             <select
               value={settings.audioRetentionDays}
               onChange={(e) =>
                 void onPatchSettings({ audioRetentionDays: Number(e.target.value) })
               }
-              className="w-full text-sm px-3 py-2 rounded-xl border outline-none"
-              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)' }}
+              className="w-full text-[13.5px] px-3.5 py-2 rounded-xl border outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                borderColor: 'var(--border-strong)',
+              }}
             >
               <option value={0}>Never save audio files</option>
               <option value={1}>24 hours</option>
@@ -647,52 +715,64 @@ export function SettingsPage({
           </div>
 
           {dataDir && (
-            <div className="flex items-center justify-between gap-3 p-3 rounded-xl border" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div
+              className="flex items-center justify-between gap-3 p-3.5 rounded-xl border"
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
               <div className="min-w-0">
-                <div className="text-xs font-medium">Local Database Folder</div>
-                <div className="text-xs font-mono truncate" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-[12px] font-medium">Local Data Directory</div>
+                <div
+                  className="text-[11.5px] font-mono-code truncate"
+                  style={{ color: 'var(--text-muted)' }}
+                >
                   {dataDir}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => void api.openDataDir()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium border cursor-pointer shrink-0"
                 style={{ borderColor: 'var(--border-strong)' }}
               >
-                <FolderOpen className="w-3.5 h-3.5" /> Open Folder
+                <FolderOpen className="w-3.5 h-3.5" /> Open
               </button>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             <button
               type="button"
               onClick={() => void handleExportJson()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-medium border cursor-pointer"
               style={{ borderColor: 'var(--border-strong)' }}
             >
-              <Download className="w-3.5 h-3.5" /> Export Backup JSON (No Keys)
+              <Download className="w-3.5 h-3.5" /> Export Backup JSON
             </button>
 
             {!confirmClear ? (
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-medium border cursor-pointer"
                 style={{ borderColor: 'var(--status-error)', color: 'var(--status-error)' }}
               >
-                <Trash2 className="w-3.5 h-3.5" /> Delete All History & Audio
+                <Trash2 className="w-3.5 h-3.5" /> Delete All History
               </button>
             ) : (
               <div className="flex items-center gap-2">
-                <span className="text-xs" style={{ color: 'var(--status-error)' }}>
-                  Confirm delete all?
+                <span className="text-[12px]" style={{ color: 'var(--status-error)' }}>
+                  Delete everything?
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleClearAll()}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-white cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full text-[12px] font-medium text-white cursor-pointer"
                   style={{ backgroundColor: 'var(--status-error)' }}
                 >
                   Yes, Delete
@@ -700,7 +780,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="px-3 py-1.5 rounded-lg text-xs border cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full text-[12px] border cursor-pointer"
                   style={{ borderColor: 'var(--border-strong)' }}
                 >
                   Cancel
