@@ -60,6 +60,9 @@ pub fn run() {
                 AppState::new(db, app_data_dir.clone()).expect("initialize Voispr AppState"),
             );
 
+            // Manage AppState IMMEDIATELY before any webview IPC command can arrive.
+            app.manage(Arc::clone(&state));
+
             // Startup audio retention cleanup.
             let settings = state.get_settings();
             sweep_expired_audio(&state.db, &app_data_dir, settings.audio_retention_days);
@@ -79,7 +82,11 @@ pub fn run() {
             );
             let _ = tray::setup_tray(app.handle(), Arc::clone(&state));
 
-            app.manage(state);
+            // Reveal main window only after state, hotkeys, pill, and tray are ready.
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.show();
+            }
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

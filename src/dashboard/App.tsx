@@ -55,6 +55,45 @@ export function App() {
   const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [styleRules, setStyleRules] = useState<StyleRule[]>([]);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [initFailed, setInitFailed] = useState(false);
+
+  const hydrateAll = useCallback(async () => {
+    setInitFailed(false);
+    setErrorBanner(null);
+
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        const [s, keys, devs, st, hist, stats, dict, snips, rules] = await Promise.all([
+          api.getSettings(),
+          api.getAllKeyStatuses(),
+          api.listAudioDevices().catch(() => [] as AudioDeviceInfo[]),
+          api.getDictationState(),
+          api.listTranscripts(undefined, 100),
+          api.listDailyStats(30),
+          api.listDictionary(),
+          api.listSnippets(),
+          api.listStyleRules(),
+        ]);
+        setSettings(s);
+        setKeyStatuses(keys);
+        setDevices(devs);
+        setDictState(st);
+        setTranscripts(hist);
+        setDailyStats(stats);
+        setDictionary(dict);
+        setSnippets(snips);
+        setStyleRules(rules);
+        return;
+      } catch (err) {
+        lastErr = err;
+        await new Promise((resolve) => window.setTimeout(resolve, 150 * (attempt + 1)));
+      }
+    }
+
+    setInitFailed(true);
+    setErrorBanner(`Initialization error: ${formatError(lastErr)}`);
+  }, []);
 
   const refreshTranscripts = useCallback(async (query?: string) => {
     try {
@@ -85,32 +124,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void (async () => {
-      try {
-        const [s, keys, devs, st, hist, stats, dict, snips, rules] = await Promise.all([
-          api.getSettings(),
-          api.getAllKeyStatuses(),
-          api.listAudioDevices().catch(() => [] as AudioDeviceInfo[]),
-          api.getDictationState(),
-          api.listTranscripts(undefined, 100),
-          api.listDailyStats(30),
-          api.listDictionary(),
-          api.listSnippets(),
-          api.listStyleRules(),
-        ]);
-        setSettings(s);
-        setKeyStatuses(keys);
-        setDevices(devs);
-        setDictState(st);
-        setTranscripts(hist);
-        setDailyStats(stats);
-        setDictionary(dict);
-        setSnippets(snips);
-        setStyleRules(rules);
-      } catch (err) {
-        setErrorBanner(`Initialization error: ${formatError(err)}`);
-      }
-    })();
+    void hydrateAll();
 
     const unsubState = onDictationState((payload) => setDictState(payload));
     const unsubHist = onHistoryUpdated((rec) => {
@@ -130,7 +144,7 @@ export function App() {
       void unsubSettings.then((fn) => fn());
       void unsubNav.then((fn) => fn());
     };
-  }, []);
+  }, [hydrateAll]);
 
   useEffect(() => {
     if (settings?.theme) {
@@ -311,8 +325,20 @@ export function App() {
           )}
 
           {!settings ? (
-            <div className="py-24 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              Loading Voispr…
+            <div className="py-24 text-center space-y-3">
+              <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                {initFailed ? 'Could not connect to Voispr backend.' : 'Loading Voispr…'}
+              </div>
+              {initFailed && (
+                <button
+                  type="button"
+                  onClick={() => void hydrateAll()}
+                  className="px-4 py-2 rounded-full text-xs font-medium cursor-pointer"
+                  style={{ backgroundColor: 'var(--btn-ink-bg)', color: 'var(--btn-ink-fg)' }}
+                >
+                  Retry
+                </button>
+              )}
             </div>
           ) : (
             <>
