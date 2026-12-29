@@ -15,9 +15,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 const SHORT_TAP_GUARD_MS: u64 = 350;
