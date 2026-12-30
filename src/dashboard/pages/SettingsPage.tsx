@@ -332,7 +332,7 @@ export function SettingsPage({
           className="pt-3 border-t flex items-center justify-between text-[11.5px] px-1"
           style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
         >
-          <span>Voispr v0.1.0</span>
+          <span>Voispr v0.2.0</span>
           <HardDrive className="w-3.5 h-3.5" />
         </div>
       </aside>
