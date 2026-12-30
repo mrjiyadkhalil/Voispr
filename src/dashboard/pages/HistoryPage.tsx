@@ -30,6 +30,13 @@ function groupLabel(ts: number): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function formatTimeShort(ts: number): string {
+  return new Date(ts)
+    .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    .toLowerCase()
+    .replace(' ', '');
+}
+
 export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProps) {
   const [search, setSearch] = useState('');
   const [appFilter, setAppFilter] = useState('ALL');
@@ -120,15 +127,15 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-editorial text-[32px] leading-tight font-normal">History</h1>
-        <p className="text-[13.5px] mt-1" style={{ color: 'var(--text-secondary)' }}>
-          Search past dictations in বাংলা or English, play saved audio, or retry failed entries.
-        </p>
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[24px] font-semibold tracking-tight">History</h1>
+        <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          {filtered.length} {filtered.length === 1 ? 'dictation' : 'dictations'}
+        </span>
       </div>
 
-      {/* Calm Search & Pill Filters */}
+      {/* Clean Search & Filter Bar */}
       <div className="flex flex-col sm:flex-row gap-2.5">
         <div
           className="flex-1 flex items-center gap-2 px-3.5 py-2 rounded-xl border"
@@ -142,15 +149,15 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search transcripts…"
-            className="w-full text-[13.5px] bg-transparent outline-none banglish-text"
+            placeholder="Search transcripts in বাংলা or English…"
+            className="w-full text-[13px] bg-transparent outline-none banglish-text"
           />
         </div>
 
         <select
           value={appFilter}
           onChange={(e) => setAppFilter(e.target.value)}
-          className="text-[12px] font-medium px-3 py-2 rounded-xl border outline-none cursor-pointer"
+          className="text-[12.5px] font-medium px-3 py-2 rounded-xl border outline-none cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface-subtle)',
             borderColor: 'var(--border-subtle)',
@@ -167,7 +174,7 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
         <select
           value={modeFilter}
           onChange={(e) => setModeFilter(e.target.value)}
-          className="text-[12px] font-medium px-3 py-2 rounded-xl border outline-none cursor-pointer"
+          className="text-[12.5px] font-medium px-3 py-2 rounded-xl border outline-none cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface-subtle)',
             borderColor: 'var(--border-subtle)',
@@ -183,17 +190,17 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
       {/* Grouped Timeline */}
       {grouped.length === 0 ? (
         <div
-          className="rounded-2xl border border-dashed py-12 text-center text-sm"
+          className="rounded-2xl border border-dashed py-12 text-center text-[13.5px]"
           style={{ borderColor: 'var(--border-strong)', color: 'var(--text-muted)' }}
         >
           No matching transcripts found.
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {grouped.map((group) => (
             <div key={group.label} className="space-y-2">
               <h2
-                className="text-[11px] font-semibold uppercase tracking-wider px-1"
+                className="text-[11px] font-semibold uppercase tracking-wider px-0.5"
                 style={{ color: 'var(--text-muted)' }}
               >
                 {group.label}
@@ -214,26 +221,23 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
                   return (
                     <div
                       key={item.id}
-                      className="group px-4 py-4 flex items-start gap-4 transition-colors hover:bg-[var(--bg-surface-hover)]"
+                      className="group px-4 py-3.5 flex items-start gap-4 transition-colors hover:bg-[var(--bg-surface-hover)]"
                       style={{ borderColor: 'var(--border-subtle)' }}
                     >
                       <div
-                        className="w-[62px] shrink-0 pt-0.5 text-[11.5px] font-mono-code tabular-nums"
+                        className="w-[56px] shrink-0 pt-0.5 text-[11.5px] tabular-nums"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        {new Date(item.createdAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {formatTimeShort(item.createdAt)}
                       </div>
 
-                      <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex-1 min-w-0 space-y-1.5">
                         {item.cleanedText ? (
-                          <p className="text-[14px] banglish-text whitespace-pre-wrap break-words">
+                          <p className="text-[13.5px] banglish-text whitespace-pre-wrap break-words">
                             {item.cleanedText}
                           </p>
                         ) : (
-                          <p className="text-[13.5px]" style={{ color: 'var(--status-error)' }}>
+                          <p className="text-[13px]" style={{ color: 'var(--status-error)' }}>
                             {item.errorMessage ?? 'Audio saved locally — click retry'}
                           </p>
                         )}
@@ -244,13 +248,7 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
                         >
                           <span>{item.targetApp ?? 'Desktop'}</span>
                           <span>·</span>
-                          <span
-                            className="px-1.5 py-0.5 rounded font-mono-code"
-                            style={{
-                              backgroundColor: 'var(--accent-lavender)',
-                              color: 'var(--accent-lavender-fg)',
-                            }}
-                          >
+                          <span>
                             {item.languageMode === 'BANGLISH_BN_EN' ? 'BN+EN' : item.languageMode}
                           </span>
                           {item.latencyMs > 0 && (
@@ -287,9 +285,9 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
 
                         {showRaw && item.rawText && (
                           <p
-                            className="text-xs p-2.5 rounded-lg banglish-text"
+                            className="text-[12px] p-2.5 rounded-lg banglish-text"
                             style={{
-                              backgroundColor: 'var(--bg-sidebar)',
+                              backgroundColor: 'var(--bg-surface-subtle)',
                               color: 'var(--text-secondary)',
                             }}
                           >
@@ -298,7 +296,6 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
                         )}
                       </div>
 
-                      {/* Hover-revealed minimalist action cluster */}
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
                         {item.audioPath && (
                           <button
@@ -311,7 +308,7 @@ export function HistoryPage({ transcripts, onRefresh, onError }: HistoryPageProp
                             {playingId === item.id ? (
                               <Square className="w-3.5 h-3.5 fill-current" />
                             ) : (
-                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <Play className="w-3.5 h-3.5" />
                             )}
                           </button>
                         )}

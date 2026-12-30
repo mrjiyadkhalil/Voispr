@@ -12,15 +12,16 @@ export function ToggleSwitch({ checked, onChange, ariaLabel }: ToggleSwitchProps
       aria-checked={checked}
       aria-label={ariaLabel}
       onClick={() => onChange(!checked)}
-      className="relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer"
+      className="relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer"
       style={{
-        backgroundColor: checked ? 'var(--accent-primary)' : 'var(--border-strong)',
+        backgroundColor: checked ? 'var(--toggle-on-bg)' : 'var(--toggle-off-bg)',
       }}
     >
       <span
-        className="inline-block h-[16px] w-[16px] rounded-full bg-white shadow-sm transition-transform duration-200"
+        className="inline-block h-[18px] w-[18px] rounded-full shadow-sm transition-transform duration-200"
         style={{
-          transform: checked ? 'translateX(19px)' : 'translateX(3px)',
+          backgroundColor: 'var(--toggle-knob)',
+          transform: checked ? 'translateX(21px)' : 'translateX(3px)',
         }}
       />
     </button>

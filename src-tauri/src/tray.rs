@@ -118,32 +118,37 @@ pub fn update_tray_state(app: &AppHandle, payload: &DictationStatePayload) {
 }
 
 pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
-    let status_header = MenuItem::with_id(app, "status", "Voispr — Ready", false, None::<&str>)?;
-    let sep0 = PredefinedMenuItem::separator(app)?;
     let hf_item = MenuItem::with_id(
         app,
         "toggle_hands_free",
-        "Start / Stop Hands-Free Dictation",
+        "Start Hands-Free Dictation",
         true,
         None::<&str>,
     )?;
+    let open_item = MenuItem::with_id(app, "open_dashboard", "Open Voispr", true, None::<&str>)?;
+
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let updates_item = MenuItem::with_id(
+        app,
+        "check_updates",
+        "Check for updates...",
+        true,
+        None::<&str>,
+    )?;
+
+    let sep2 = PredefinedMenuItem::separator(app)?;
     let paste_item = MenuItem::with_id(
         app,
         "paste_last",
-        "Paste Last Transcript",
+        "Paste last transcript",
         true,
-        None::<&str>,
+        Some("Alt+Shift+V"),
     )?;
-    let sep1 = PredefinedMenuItem::separator(app)?;
 
-    let mode_submenu = SubmenuBuilder::new(app, "Dictation Mode")
-        .text("mode_banglish", "Banglish (BN + EN)")
-        .text("mode_english", "English Only")
-        .text("mode_bangla", "Pure Bangla (বাংলা)")
-        .text("mode_auto", "Auto-Detect")
-        .build()?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
+    let shortcuts_item = MenuItem::with_id(app, "open_shortcuts", "Shortcuts", true, None::<&str>)?;
 
-    let pill_submenu = SubmenuBuilder::new(app, "Floating Pill")
+    let pill_submenu = SubmenuBuilder::new(app, "Flow Bar")
         .text("pill_always", "Show Resting Pill")
         .text("pill_active_only", "Show Only When Active")
         .text("pill_hide_1h", "Hide for 1 Hour")
@@ -154,34 +159,45 @@ pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
         .text("dock_bottom_left", "Dock Bottom-Left")
         .build()?;
 
-    let sep2 = PredefinedMenuItem::separator(app)?;
-    let open_item = MenuItem::with_id(app, "open_dashboard", "Open Dashboard", true, None::<&str>)?;
-    let settings_item = MenuItem::with_id(app, "open_settings", "Settings…", true, None::<&str>)?;
-    let updates_item = MenuItem::with_id(
+    let lang_submenu = SubmenuBuilder::new(app, "Languages")
+        .text("mode_banglish", "Banglish (BN + EN)")
+        .text("mode_english", "English Only")
+        .text("mode_bangla", "Pure Bangla (বাংলা)")
+        .text("mode_auto", "Auto-Detect")
+        .build()?;
+
+    let sep4 = PredefinedMenuItem::separator(app)?;
+    let history_item = MenuItem::with_id(app, "open_history", "Past dictations", true, None::<&str>)?;
+    let settings_item = MenuItem::with_id(app, "open_settings", "Settings", true, None::<&str>)?;
+    let feedback_item = MenuItem::with_id(
         app,
-        "check_updates",
-        "Check for Updates (GitHub Releases)",
+        "share_feedback",
+        "Share feedback",
         true,
         None::<&str>,
     )?;
-    let sep3 = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit Voispr", true, None::<&str>)?;
+
+    let sep5 = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Exit", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
         &[
-            &status_header,
-            &sep0,
             &hf_item,
-            &paste_item,
-            &sep1,
-            &mode_submenu,
-            &pill_submenu,
-            &sep2,
             &open_item,
-            &settings_item,
+            &sep1,
             &updates_item,
+            &sep2,
+            &paste_item,
             &sep3,
+            &shortcuts_item,
+            &pill_submenu,
+            &lang_submenu,
+            &sep4,
+            &history_item,
+            &settings_item,
+            &feedback_item,
+            &sep5,
             &quit_item,
         ],
     )?;
@@ -193,7 +209,9 @@ pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(move |app_handle, event| match event.id.as_ref() {
             "open_dashboard" => show_dashboard(app_handle, Some("home")),
+            "open_history" => show_dashboard(app_handle, Some("history")),
             "open_settings" => show_dashboard(app_handle, Some("settings")),
+            "open_shortcuts" => show_dashboard(app_handle, Some("shortcuts")),
             "toggle_hands_free" => {
                 let _ = state.toggle_hands_free(app_handle);
             }
@@ -219,6 +237,12 @@ pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
             "check_updates" => {
                 let _ = app_handle.opener().open_url(
                     "https://github.com/mrjiyadkhalil/Voispr/releases",
+                    None::<&str>,
+                );
+            }
+            "share_feedback" => {
+                let _ = app_handle.opener().open_url(
+                    "https://github.com/mrjiyadkhalil/Voispr/issues",
                     None::<&str>,
                 );
             }

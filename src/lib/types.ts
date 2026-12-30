@@ -95,7 +95,15 @@ export interface StyleRule {
   languageOverride: string | null;
 }
 
-export type DashboardTab = 'home' | 'history' | 'dictionary' | 'snippets' | 'style' | 'settings';
+export type DashboardTab =
+  | 'home'
+  | 'insights'
+  | 'history'
+  | 'dictionary'
+  | 'snippets'
+  | 'style'
+  | 'scratchpad'
+  | 'settings';
 
 export interface DailyStat {
   dateIso: string;
